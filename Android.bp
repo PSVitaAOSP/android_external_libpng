@@ -1,46 +1,7 @@
-// We need to build this for both the device (as a shared library)
-// and the host (as a static library for tools to use).
-
-package {
-    default_applicable_licenses: ["external_libpng_license"],
-}
-
-// Added automatically by a large-scale-change that took the approach of
-// 'apply every license found to every target'. While this makes sure we respect
-// every license restriction, it may not be entirely correct.
-//
-// e.g. GPL in an MIT project might only apply to the contrib/ directory.
-//
-// Please consider splitting the single license below into multiple licenses,
-// taking care not to lose any license_kind information, and overriding the
-// default license using the 'licenses: [...]' property on targets as needed.
-//
-// For unused files, consider creating a 'fileGroup' with "//visibility:private"
-// to attach the license to, and including a comment whether the files may be
-// used in the current project.
-//
-// large-scale-change filtered out the below license kinds as false-positives:
-//   SPDX-license-identifier-GPL
-//   SPDX-license-identifier-GPL-2.0
-//   SPDX-license-identifier-LGPL
-// See: http://go/android-license-faq
-license {
-    name: "external_libpng_license",
-    visibility: [":__subpackages__"],
-    license_kinds: [
-        "SPDX-license-identifier-Apache-2.0",
-        "SPDX-license-identifier-BSD",
-        "SPDX-license-identifier-CC0-1.0",
-        "SPDX-license-identifier-MIT",
-        "SPDX-license-identifier-W3C",
-        "SPDX-license-identifier-Zlib",
-        "legacy_notice",
-        "legacy_unencumbered",
-    ],
-    license_text: [
-        "LICENSE",
-    ],
-}
+// AOSP's (android-17.0.0_r1) libpng Android.bp adapted to the Android 8.1
+// build system: libpng for the device (shared, VNDK) and the host (static and
+// shared, against libz-host), libpng_ndk and pngtest, as in 8.1.
+// Code generation (Thumb-2, -O2) is the platform default.
 
 cc_defaults {
     name: "libpng-defaults",
@@ -56,35 +17,38 @@ cc_defaults {
         "-Wno-unused-parameter",
     ],
     arch: {
+        // NEON filters and palette expansion (arm/*_neon_intrinsics.c).
+        // pngpriv.h sets PNG_ARM_NEON_OPT 2 (no runtime check) when the
+        // compiler targets NEON; filter_neon.S is only an #error stub now.
         arm: {
-            srcs: ["arm/*"],
-            cflags: ["-O3"],
+            srcs: ["arm/*.c"],
         },
         arm64: {
-            srcs: ["arm/*"],
-            cflags: ["-O3"],
-            exclude_srcs: [
-                "arm/filter_neon.S",
-            ],
+            srcs: ["arm/*.c"],
         },
         x86: {
-            srcs: ["intel/*"],
+            srcs: ["intel/*.c"],
             // Disable optimizations because they crash on windows
             // cflags: ["-DPNG_INTEL_SSE_OPT=1"],
         },
         x86_64: {
-            srcs: ["intel/*"],
+            srcs: ["intel/*.c"],
             // Disable optimizations because they crash on windows
             // cflags: ["-DPNG_INTEL_SSE_OPT=1"],
         },
     },
-    shared_libs: ["libz"],
     target: {
+        android: {
+            shared_libs: ["libz"],
+        },
         android_x86: {
             cflags: ["-DPNG_INTEL_SSE_OPT=1"],
         },
         android_x86_64: {
             cflags: ["-DPNG_INTEL_SSE_OPT=1"],
+        },
+        host: {
+            shared_libs: ["libz-host"],
         },
     },
     export_include_dirs: ["."],
@@ -96,11 +60,9 @@ cc_defaults {
 cc_library {
     name: "libpng",
     vendor_available: true,
-    product_available: true,
-    // TODO(b/153609531): remove when no longer needed.
-    native_bridge_supported: true,
-    recovery_available: true,
-    double_loadable: true,
+    vndk: {
+        enabled: true,
+    },
     host_supported: true,
     defaults: ["libpng-defaults"],
     target: {
@@ -108,14 +70,6 @@ cc_library {
             enabled: true,
         },
     },
-
-    sdk_version: "current",
-    min_sdk_version: "apex_inherit",
-    apex_available: [
-        "//apex_available:platform",
-        "com.android.mediaprovider",
-        "com.android.webapp",
-    ],
 }
 
 // For the device (static) for NDK
@@ -127,7 +81,7 @@ cc_library_static {
     cflags: ["-ftrapv"],
 
     shared_libs: ["libz"],
-    sdk_version: "minimum",
+    sdk_version: "14",
 }
 
 // For testing
@@ -142,33 +96,13 @@ cc_test {
         "-Wall",
         "-Werror",
     ],
-    shared_libs: [
-        "libpng",
-        "libz",
-    ],
-}
-
-cc_fuzz {
-    name: "libpng_read_fuzzer",
-    host_supported: true,
-
-    static_libs: [
-        "libpng",
-        "libz",
-    ],
-
-    srcs: [
-        "contrib/oss-fuzz/libpng_read_fuzzer.cc",
-    ],
-
-    dictionary: "contrib/oss-fuzz/png.dict",
-
-    corpus: ["contrib/testpngs/*.png"],
-
-    fuzz_config: {
-        cc: [
-            "scroggo@google.com",
-        ],
-        componentid: 87896,
+    shared_libs: ["libpng"],
+    target: {
+        android: {
+            shared_libs: ["libz"],
+        },
+        host: {
+            shared_libs: ["libz-host"],
+        },
     },
 }
