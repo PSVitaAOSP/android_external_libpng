@@ -11,6 +11,7 @@ cc_defaults {
     ],
     srcs: ["*.c"],
     cflags: [
+        "-O3",
         "-std=gnu89",
         "-Wall",
         "-Werror",
